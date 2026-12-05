@@ -1,0 +1,9 @@
+name: SimpleShop
+version: 1.0
+main: com.example.SimpleShop
+api-version: '1.13'
+depend: [Vault]
+commands:
+  shop:
+    description: Opens the shop
+    
