@@ -12,7 +12,10 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionData;
+import org.bukkit.potion.PotionType;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -21,22 +24,39 @@ import java.util.UUID;
 
 public class SimpleShop extends JavaPlugin implements Listener {
 
-    private final Map<Material, Double> items = new LinkedHashMap<>();
+    private final Map<ItemStack, Double> shopItems = new LinkedHashMap<>();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         getServer().getPluginManager().registerEvents(this, this);
 
-        // Add or edit your shop items here
-        items.put(Material.DIAMOND, 250.0);
-        items.put(Material.IRON_INGOT, 40.0);
-        items.put(Material.GOLD_INGOT, 60.0);
-        items.put(Material.EMERALD, 150.0);
-        items.put(Material.OBSIDIAN, 100.0);
-        items.put(Material.ENDER_PEARL, 75.0);
-        items.put(Material.SHULKER_BOX, 1500.0);
-        items.put(Material.ELYTRA, 10000.0);
+        // Regular Items
+        addItem(Material.DIAMOND, 250.0);
+        addItem(Material.IRON_INGOT, 40.0);
+        addItem(Material.GOLD_INGOT, 60.0);
+        addItem(Material.EMERALD, 150.0);
+        addItem(Material.OBSIDIAN, 100.0);
+        addItem(Material.ENDER_PEARL, 75.0);
+        addItem(Material.SHULKER_BOX, 1500.0);
+        addItem(Material.ELYTRA, 10000.0);
+
+        // Your Potions (Potion of Strength II, Swiftness II, Fire Resistance)
+        addPotion(PotionType.STRENGTH, true, false, 400.0);
+        addPotion(PotionType.SPEED, true, false, 350.0);
+        addPotion(PotionType.FIRE_RESISTANCE, false, true, 300.0);
+    }
+
+    private void addItem(Material mat, double price) {
+        shopItems.put(new ItemStack(mat, 1), price);
+    }
+
+    private void addPotion(PotionType type, boolean upgraded, boolean extended, double price) {
+        ItemStack potion = new ItemStack(Material.POTION, 1);
+        PotionMeta meta = (PotionMeta) potion.getItemMeta();
+        meta.setBasePotionData(new PotionData(type, extended, upgraded));
+        potion.setItemMeta(meta);
+        shopItems.put(potion, price);
     }
 
     // Give new players $500 starting money
@@ -66,15 +86,15 @@ public class SimpleShop extends JavaPlugin implements Listener {
             Player player = (Player) sender;
 
             Inventory gui = Bukkit.createInventory(null, 54, "SimpleShop");
-            items.forEach((mat, price) -> {
-                ItemStack item = new ItemStack(mat);
-                ItemMeta meta = item.getItemMeta();
+            shopItems.forEach((baseItem, price) -> {
+                ItemStack display = baseItem.clone();
+                ItemMeta meta = display.getItemMeta();
                 meta.setLore(Arrays.asList(
                     "§aLeft-Click to Buy: $" + price,
                     "§eRight-Click to Sell: $" + (price / 2)
                 ));
-                item.setItemMeta(meta);
-                gui.addItem(item);
+                display.setItemMeta(meta);
+                gui.addItem(display);
             });
 
             player.openInventory(gui);
@@ -119,31 +139,42 @@ public class SimpleShop extends JavaPlugin implements Listener {
 
         if (event.getCurrentItem() == null) return;
         Player player = (Player) event.getWhoClicked();
-        Material mat = event.getCurrentItem().getType();
+        ItemStack clicked = event.getCurrentItem().clone();
+        ItemMeta meta = clicked.getItemMeta();
+        meta.setLore(null);
+        clicked.setItemMeta(meta);
+        clicked.setAmount(1);
 
-        if (!items.containsKey(mat)) return;
-        double price = items.get(mat);
+        Double price = null;
+        for (Map.Entry<ItemStack, Double> entry : shopItems.entrySet()) {
+            if (entry.getKey().isSimilar(clicked)) {
+                price = entry.getValue();
+                break;
+            }
+        }
+
+        if (price == null) return;
         UUID uuid = player.getUniqueId();
         double bal = getMoney(uuid);
 
         if (event.isLeftClick()) {
             if (bal >= price) {
                 setMoney(uuid, bal - price);
-                player.getInventory().addItem(new ItemStack(mat, 1));
-                player.sendMessage("§aBought 1x " + mat.name() + " for $" + price);
+                player.getInventory().addItem(clicked);
+                player.sendMessage("§aBought 1x " + clicked.getType().name() + " for $" + price);
             } else {
                 player.sendMessage("§cYou need $" + price + " (Balance: $" + bal + ")");
             }
         } else if (event.isRightClick()) {
-            if (player.getInventory().contains(mat, 1)) {
-                player.getInventory().removeItem(new ItemStack(mat, 1));
+            if (player.getInventory().containsAtLeast(clicked, 1)) {
+                player.getInventory().removeItem(clicked);
                 double sellPrice = price / 2;
                 setMoney(uuid, bal + sellPrice);
-                player.sendMessage("§eSold 1x " + mat.name() + " for $" + sellPrice);
+                player.sendMessage("§eSold 1x " + clicked.getType().name() + " for $" + sellPrice);
             } else {
-                player.sendMessage("§cYou don't have any " + mat.name() + " to sell!");
+                player.sendMessage("§cYou don't have that item to sell!");
             }
         }
     }
-                  }
-            
+            }
+        
